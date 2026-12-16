@@ -3,6 +3,7 @@ package com.example.resilient_api.infrastructure.adapters.technologyadapter;
 import com.example.resilient_api.domain.enums.TechnicalMessage;
 import com.example.resilient_api.domain.exceptions.BusinessException;
 import com.example.resilient_api.domain.spi.TechnologyGateway;
+import com.example.resilient_api.domain.model.Technology;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.reactor.circuitbreaker.operator.CircuitBreakerOperator;
@@ -52,6 +53,33 @@ public class TechnologyAdapter implements TechnologyGateway {
                 .transformDeferred(CircuitBreakerOperator.of(circuitBreaker))
                 .onErrorMap(TechnologyAdapter::isDependencyFailure,
                         error -> new BusinessException(error, TechnicalMessage.TECHNOLOGY_SERVICE_UNAVAILABLE));
+    }
+
+    @Override
+    public Mono<Technology> findById(Long id) {
+        return webClient.get()
+                .uri("/tecnologias/{id}", id)
+                .header("X-Role", "ADMIN")
+                .exchangeToMono(response -> {
+                    if (response.statusCode().value() == 404) {
+                        return Mono.error(new BusinessException(TechnicalMessage.TECHNOLOGY_NOT_FOUND));
+                    }
+                    if (response.statusCode().is2xxSuccessful()) {
+                        return response.bodyToMono(TechnologyResponse.class)
+                                .map(body -> new Technology(body.id(), body.name()));
+                    }
+                    return response.createException().flatMap(Mono::error);
+                })
+                .timeout(timeout)
+                .retryWhen(Retry.backoff(maxRetries, retryBackoff)
+                        .filter(TechnologyAdapter::isTransientFailure)
+                        .onRetryExhaustedThrow((spec, signal) -> signal.failure()))
+                .transformDeferred(CircuitBreakerOperator.of(circuitBreaker))
+                .onErrorMap(TechnologyAdapter::isDependencyFailure,
+                        error -> new BusinessException(error, TechnicalMessage.TECHNOLOGY_SERVICE_UNAVAILABLE));
+    }
+
+    private record TechnologyResponse(Long id, String name) {
     }
 
     public static boolean isTransientFailure(Throwable error) {

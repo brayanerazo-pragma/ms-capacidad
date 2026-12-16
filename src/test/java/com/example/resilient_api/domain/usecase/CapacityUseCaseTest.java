@@ -3,6 +3,10 @@ package com.example.resilient_api.domain.usecase;
 import com.example.resilient_api.domain.enums.TechnicalMessage;
 import com.example.resilient_api.domain.exceptions.BusinessException;
 import com.example.resilient_api.domain.model.Capacity;
+import com.example.resilient_api.domain.model.CapacityPage;
+import com.example.resilient_api.domain.model.CapacitySort;
+import com.example.resilient_api.domain.model.SortDirection;
+import com.example.resilient_api.domain.model.Technology;
 import com.example.resilient_api.domain.spi.CapacityPersistencePort;
 import com.example.resilient_api.domain.spi.TechnologyGateway;
 import org.junit.jupiter.api.BeforeEach;
@@ -133,5 +137,46 @@ class CapacityUseCaseTest {
                         ((BusinessException) ex).getTechnicalMessage()))
                 .verify();
         verify(persistence, never()).save(any());
+    }
+
+    @Test
+    void listsLazilyAndRejectsOverflowingPageOffsets() {
+        when(persistence.findPage(0, 10, CapacitySort.NAME, SortDirection.ASC))
+                .thenReturn(Mono.just(new CapacityPage(java.util.List.of(), 0)));
+
+        Mono<com.example.resilient_api.domain.model.CapacityDetailsPage> result =
+                useCase.list(0, 10, CapacitySort.NAME, SortDirection.ASC);
+        verifyNoInteractions(persistence);
+
+        StepVerifier.create(result)
+                .expectNextMatches(page -> page.content().isEmpty() && page.totalElements() == 0)
+                .verifyComplete();
+        verify(persistence).findPage(0, 10, CapacitySort.NAME, SortDirection.ASC);
+
+        StepVerifier.create(useCase.list(21474837, 100, CapacitySort.NAME, SortDirection.ASC))
+                .expectErrorSatisfies(ex -> assertEquals(TechnicalMessage.INVALID_PARAMETERS,
+                        ((BusinessException) ex).getTechnicalMessage()))
+                .verify();
+        verify(persistence, never()).findPage(21474837, 100,
+                CapacitySort.NAME, SortDirection.ASC);
+    }
+
+    @Test
+    void preservesCapacityOrderWhenTechnologyLookupsCompleteOutOfOrder() {
+        Capacity first = new Capacity(1L, "A", "Test", java.util.List.of(1L, 2L, 3L));
+        Capacity second = new Capacity(2L, "B", "Test", java.util.List.of(4L, 5L, 6L));
+        Sinks.One<Technology> delayed = Sinks.one();
+        when(persistence.findPage(0, 10, CapacitySort.NAME, SortDirection.ASC))
+                .thenReturn(Mono.just(new CapacityPage(java.util.List.of(first, second), 2)));
+        when(gateway.findById(any())).thenAnswer(invocation -> {
+            Long id = invocation.getArgument(0);
+            return id == 1L ? delayed.asMono() : Mono.just(new Technology(id, "Technology " + id));
+        });
+
+        StepVerifier.create(useCase.list(0, 10, CapacitySort.NAME, SortDirection.ASC))
+                .then(() -> delayed.tryEmitValue(new Technology(1L, "Technology 1")))
+                .assertNext(page -> assertEquals(java.util.List.of(1L, 2L),
+                        page.content().stream().map(capacity -> capacity.id()).toList()))
+                .verifyComplete();
     }
 }

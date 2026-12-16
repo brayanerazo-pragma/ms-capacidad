@@ -3,7 +3,11 @@ package com.example.resilient_api.infrastructure.adapters.persistenceadapter;
 import com.example.resilient_api.domain.enums.TechnicalMessage;
 import com.example.resilient_api.domain.exceptions.BusinessException;
 import com.example.resilient_api.domain.model.Capacity;
+import com.example.resilient_api.domain.model.CapacityPage;
+import com.example.resilient_api.domain.model.CapacitySort;
+import com.example.resilient_api.domain.model.SortDirection;
 import com.example.resilient_api.domain.spi.CapacityPersistencePort;
+import com.example.resilient_api.infrastructure.adapters.persistenceadapter.entity.CapacityEntity;
 import com.example.resilient_api.infrastructure.adapters.persistenceadapter.mapper.CapacityEntityMapper;
 import com.example.resilient_api.infrastructure.adapters.persistenceadapter.repository.CapacityRepository;
 import org.springframework.dao.DuplicateKeyException;
@@ -12,6 +16,8 @@ import org.springframework.transaction.ReactiveTransactionManager;
 import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+
+import java.util.List;
 
 @Repository
 public class CapacityPersistenceAdapter implements CapacityPersistencePort {
@@ -48,4 +54,21 @@ public class CapacityPersistenceAdapter implements CapacityPersistencePort {
                         ))
                 .as(transactions::transactional);
     }
+
+    @Override
+    public Mono<CapacityPage> findPage(int page, int size, CapacitySort sortBy, SortDirection direction) {
+        int offset = page * size;
+        Flux<CapacityEntity> capacities = capacityRepository.findPage(size, offset, sortBy.value(), direction.value());
+
+        Mono<List<Capacity>> content = capacities
+                .flatMapSequential(entity -> capacityRepository.findTechnologyIds(entity.getId())
+                        .collectList()
+                        .map(ids -> new Capacity(entity.getId(), entity.getName(),
+                                entity.getDescription(), ids)))
+                .collectList();
+
+        return Mono.zip(capacityRepository.countAll(), content)
+                .map(result -> new CapacityPage(result.getT2(), result.getT1()));
+    }
+
 }

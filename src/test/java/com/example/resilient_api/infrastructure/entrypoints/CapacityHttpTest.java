@@ -3,6 +3,10 @@ package com.example.resilient_api.infrastructure.entrypoints;
 import com.example.resilient_api.domain.enums.TechnicalMessage;
 import com.example.resilient_api.domain.exceptions.BusinessException;
 import com.example.resilient_api.domain.model.Capacity;
+import com.example.resilient_api.domain.model.CapacityPage;
+import com.example.resilient_api.domain.model.Technology;
+import com.example.resilient_api.domain.model.CapacitySort;
+import com.example.resilient_api.domain.model.SortDirection;
 import com.example.resilient_api.domain.spi.CapacityPersistencePort;
 import com.example.resilient_api.domain.spi.TechnologyGateway;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,6 +18,7 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Mono;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -65,6 +70,12 @@ class CapacityHttpTest {
                 .jsonPath("$.components.schemas.CapacityRequest.properties.technologyIds.minItems").isEqualTo(3)
                 .jsonPath("$.components.schemas.CapacityRequest.properties.technologyIds.maxItems").isEqualTo(20)
                 .jsonPath("$.components.schemas.CapacityRequest.properties.technologyIds.uniqueItems").isEqualTo(true);
+        client.get().uri("/v3/api-docs").exchange().expectStatus().isOk().expectBody()
+                .jsonPath("$.paths['/capacidades'].get.operationId").isEqualTo("listarCapacidades")
+                .jsonPath("$.paths['/capacidades'].get.responses['200']").exists()
+                .jsonPath("$.paths['/capacidades'].get.responses['400']").exists()
+                .jsonPath("$.paths['/capacidades'].get.responses['403']").exists()
+                .jsonPath("$.components.schemas.CapacityPageResponse.properties.page.example").isEqualTo(0);
 
         String location = client.get().uri("/swagger-ui.html").exchange()
                 .expectStatus().is3xxRedirection().returnResult(Void.class)
@@ -77,6 +88,48 @@ class CapacityHttpTest {
     void registersWithAdminHeader() {
         post(REQUEST).expectStatus().isCreated().expectBody()
                 .json("{\"id\":7,\"name\":\"Backend\",\"description\":\"Desarrollo\",\"technologyIds\":[1,2,3]}", true);
+    }
+
+    @Test
+    void listsPaginatedCapacityWithTechnologySummaries() {
+        Capacity capacity = new Capacity(7L, "Backend", "Desarrollo", List.of(1L, 2L, 3L));
+        when(persistence.findPage(0, 10, CapacitySort.NAME, SortDirection.ASC))
+                .thenReturn(Mono.just(new CapacityPage(List.of(capacity), 1)));
+        when(gateway.findById(1L)).thenReturn(Mono.just(new Technology(1L, "Java")));
+        when(gateway.findById(2L)).thenReturn(Mono.just(new Technology(2L, "Spring")));
+        when(gateway.findById(3L)).thenReturn(Mono.just(new Technology(3L, "Docker")));
+
+        client.get().uri("/capacidades?page=0&size=10&sortBy=name&direction=asc")
+                .header("X-Role", "ADMIN")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.content[0].id").isEqualTo(7)
+                .jsonPath("$.content[0].name").isEqualTo("Backend")
+                .jsonPath("$.content[0].description").isEqualTo("Desarrollo")
+                .jsonPath("$.content[0].technologies[0].id").isEqualTo(1)
+                .jsonPath("$.content[0].technologies[0].name").isEqualTo("Java")
+                .jsonPath("$.totalElements").isEqualTo(1)
+                .jsonPath("$.totalPages").isEqualTo(1)
+                .jsonPath("$.page").isEqualTo(0)
+                .jsonPath("$.size").isEqualTo(10)
+                .jsonPath("$.sortBy").isEqualTo("name")
+                .jsonPath("$.direction").isEqualTo("asc");
+    }
+
+    @Test
+    void rejectsInvalidListingParametersAndMissingAdminRole() {
+        client.get().uri("/capacidades?page=-1")
+                .header("X-Role", "ADMIN")
+                .exchange().expectStatus().isBadRequest();
+        client.get().uri("/capacidades?size=101")
+                .header("X-Role", "ADMIN")
+                .exchange().expectStatus().isBadRequest();
+        client.get().uri("/capacidades?sortBy=unknown")
+                .header("X-Role", "ADMIN")
+                .exchange().expectStatus().isBadRequest();
+        client.get().uri("/capacidades")
+                .exchange().expectStatus().isForbidden();
     }
 
     @Test

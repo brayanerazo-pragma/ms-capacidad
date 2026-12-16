@@ -1,0 +1,69 @@
+package com.example.resilient_api.infrastructure.adapters.technologyadapter;
+
+import com.example.resilient_api.domain.enums.TechnicalMessage;
+import com.example.resilient_api.domain.exceptions.BusinessException;
+import com.example.resilient_api.domain.spi.TechnologyGateway;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.reactor.circuitbreaker.operator.CircuitBreakerOperator;
+import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientRequestException;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
+import reactor.core.publisher.Mono;
+import reactor.util.retry.Retry;
+
+import java.time.Duration;
+import java.util.concurrent.TimeoutException;
+
+public class TechnologyAdapter implements TechnologyGateway {
+    private final WebClient webClient;
+    private final Duration timeout;
+    private final CircuitBreaker circuitBreaker;
+    private final long maxRetries;
+    private final Duration retryBackoff;
+
+    public TechnologyAdapter(WebClient webClient, Duration timeout, CircuitBreaker circuitBreaker,
+                             long maxRetries, Duration retryBackoff) {
+        this.webClient = webClient;
+        this.timeout = timeout;
+        this.circuitBreaker = circuitBreaker;
+        this.maxRetries = maxRetries;
+        this.retryBackoff = retryBackoff;
+    }
+
+    @Override
+    public Mono<Boolean> existsById(Long id) {
+        return webClient.get()
+                .uri("/tecnologias/{id}", id)
+                .header("X-Role", "ADMIN")
+                .exchangeToMono(response -> {
+                    if (response.statusCode().value() == 404) {
+                        return Mono.just(false);
+                    }
+                    if (response.statusCode().is2xxSuccessful()) {
+                        return Mono.just(true);
+                    }
+                    return response.createException().flatMap(Mono::error);
+                })
+                .timeout(timeout)
+                .retryWhen(Retry.backoff(maxRetries, retryBackoff)
+                        .filter(TechnologyAdapter::isTransientFailure)
+                        .onRetryExhaustedThrow((spec, signal) -> signal.failure()))
+                .transformDeferred(CircuitBreakerOperator.of(circuitBreaker))
+                .onErrorMap(TechnologyAdapter::isDependencyFailure,
+                        error -> new BusinessException(error, TechnicalMessage.TECHNOLOGY_SERVICE_UNAVAILABLE));
+    }
+
+    public static boolean isTransientFailure(Throwable error) {
+        return error instanceof TimeoutException
+                || error instanceof WebClientRequestException
+                || (error instanceof WebClientResponseException response
+                    && response.getStatusCode().is5xxServerError());
+    }
+
+    private static boolean isDependencyFailure(Throwable error) {
+        return isTransientFailure(error)
+                || error instanceof WebClientResponseException
+                || error instanceof CallNotPermittedException;
+    }
+}

@@ -11,12 +11,15 @@ public enum TechnicalMessage {
     INTERNAL_ERROR_IN_ADAPTERS("PRC501","Something went wrong in adapters, please try again", ""),
     INVALID_REQUEST("400", "Bad Request, please verify data", ""),
     INVALID_PARAMETERS(INVALID_REQUEST.getCode(), "Bad Parameters, please verify data", ""),
-    INVALID_EMAIL("403", "Invalid email, please verify", "email"),
     INVALID_MESSAGE_ID("404", "Invalid Message ID, please verify", "messageId"),
     UNSUPPORTED_OPERATION("501", "Method not supported, please try again", ""),
-    USER_CREATED("201", "User created successfully", ""),
-    ADAPTER_RESPONSE_NOT_FOUND("404-0", "invalid email, please verify", ""),
-    USER_ALREADY_EXISTS("400","El usuario ya está registrado." ,"" );
+    INVALID_CAPACITY_NAME("400", "El nombre de la capacidad es obligatorio y no puede superar 50 caracteres", "name"),
+    INVALID_CAPACITY_DESCRIPTION("400", "La descripcion de la capacidad es obligatoria y no puede superar 90 caracteres", "description"),
+    INVALID_TECHNOLOGY_COUNT("400", "Una capacidad debe tener entre 3 y 20 tecnologias", "technologyIds"),
+    DUPLICATE_OR_INVALID_TECHNOLOGY("400", "Las tecnologias deben ser únicas y tener identificadores válidos", "technologyIds"),
+    CAPACITY_ALREADY_EXISTS("409", "Ya existe una capacidad con ese nombre", "name"),
+    TECHNOLOGY_NOT_FOUND("404", "Una tecnología asociada no existe", "technologyIds"),
+    TECHNOLOGY_SERVICE_UNAVAILABLE("503", "El servicio de tecnologias no está disponible", "");
 
     private final String code;
     private final String message;

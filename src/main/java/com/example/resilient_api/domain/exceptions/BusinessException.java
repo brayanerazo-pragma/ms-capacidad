@@ -10,5 +10,7 @@ public class BusinessException extends ProcessorException {
         super(technicalMessage.getMessage(), technicalMessage);
     }
 
-
+    public BusinessException(Throwable cause, TechnicalMessage technicalMessage) {
+        super(cause, technicalMessage);
+    }
 }

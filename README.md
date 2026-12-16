@@ -24,11 +24,11 @@ Para crear el esquema, utilice una cuenta con permisos DDL apropiados. Crear la
 base o cambiar permisos requiere autorizacion administrativa; este proyecto no
 lo ejecuta automaticamente.
 
-El `docker-compose.yml` de este repositorio ofrece un MySQL independiente
-solo con el perfil `standalone`. No lo inicie para la configuracion compartida:
-use el Compose de `ms-tecnologia`. Si utiliza el perfil independiente, configure
-otro puerto para evitar conflictos y tenga en cuenta que su volumen y datos
-son separados.
+El `docker-compose.yml` de este repositorio inicia un MySQL independiente con
+`docker compose up -d`. No lo inicie para la configuracion compartida: use el
+Compose de `ms-tecnologia`. Si utiliza la instancia independiente, configure
+otro puerto para evitar conflictos y tenga en cuenta que su volumen y datos son
+separados.
 
 Configure `TECHNOLOGY_SERVICE_BASE_URL` para apuntar a `ms-tecnologia`; por
 defecto se usa `http://localhost:8081`. El plazo se configura con

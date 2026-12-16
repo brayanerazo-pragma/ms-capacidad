@@ -4,6 +4,10 @@ import com.example.resilient_api.domain.api.CapacityServicePort;
 import com.example.resilient_api.domain.enums.TechnicalMessage;
 import com.example.resilient_api.domain.exceptions.BusinessException;
 import com.example.resilient_api.domain.model.Capacity;
+import com.example.resilient_api.domain.model.CapacityDetails;
+import com.example.resilient_api.domain.model.CapacityDetailsPage;
+import com.example.resilient_api.domain.model.SortDirection;
+import com.example.resilient_api.domain.model.CapacitySort;
 import com.example.resilient_api.domain.spi.CapacityPersistencePort;
 import com.example.resilient_api.domain.spi.TechnologyGateway;
 import reactor.core.publisher.Flux;
@@ -28,6 +32,24 @@ public class CapacityUseCase implements CapacityServicePort {
                 .flatMap(newCapacity -> validateUniqueName(newCapacity.name())
                         .then(validateTechnologies(newCapacity.technologyIds()))
                         .then(Mono.defer(() -> capacityPersistence.save(newCapacity))));
+    }
+
+    @Override
+    public Mono<CapacityDetailsPage> list(int page, int size, CapacitySort sortBy, SortDirection direction) {
+        if (page < 0 || size < 1 || size > 100
+                || page > (Integer.MAX_VALUE / size)
+                || sortBy == null || direction == null) {
+            return Mono.error(new BusinessException(TechnicalMessage.INVALID_PARAMETERS));
+        }
+        return Mono.defer(() -> capacityPersistence.findPage(page, size, sortBy, direction))
+                .flatMap(pageResult -> Flux.fromIterable(pageResult.content())
+                        .flatMapSequential(capacity -> Flux.fromIterable(capacity.technologyIds())
+                                .flatMap(technologyGateway::findById)
+                                .collectList()
+                                .map(technologies -> new CapacityDetails(capacity.id(), capacity.name(),
+                                        capacity.description(), technologies)))
+                        .collectList()
+                        .map(content -> new CapacityDetailsPage(content, pageResult.totalElements())));
     }
 
     private Mono<Void> validateUniqueName(String name) {

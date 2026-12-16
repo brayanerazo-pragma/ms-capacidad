@@ -12,7 +12,13 @@ import java.util.Set;
 public class RouteAuthorizationConfig {
     @Bean
     public RouteRoleRule capacityRegistrationRule() {
-        return new RouteRoleRule(HttpMethod.POST, "/capacidades", Set.of("ADMIN"),
+        return new RouteRoleRule(HttpMethod.POST, CapacityListConstants.CAPACITY_PATH, Set.of("ADMIN"),
+                TechnicalMessage.ADMIN_ROLE_REQUIRED);
+    }
+
+    @Bean
+    public RouteRoleRule capacityListingRule() {
+        return new RouteRoleRule(HttpMethod.GET, CapacityListConstants.CAPACITY_PATH, Set.of("ADMIN"),
                 TechnicalMessage.ADMIN_ROLE_REQUIRED);
     }
 }

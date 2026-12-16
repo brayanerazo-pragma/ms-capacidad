@@ -3,6 +3,7 @@ package com.example.resilient_api.infrastructure.adapters.persistenceadapter;
 import com.example.resilient_api.domain.enums.TechnicalMessage;
 import com.example.resilient_api.domain.exceptions.BusinessException;
 import com.example.resilient_api.domain.model.Capacity;
+import com.example.resilient_api.infrastructure.adapters.persistenceadapter.repository.CapacityRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +32,9 @@ class CapacityTransactionIntegrationTest {
 
     @Autowired
     DatabaseClient database;
+
+    @Autowired
+    CapacityRepository repository;
 
     @DynamicPropertySource
     static void databaseProperties(DynamicPropertyRegistry registry) {
@@ -96,6 +100,47 @@ class CapacityTransactionIntegrationTest {
                 .assertNext(results -> assertThat(results).hasSize(8).filteredOn(Boolean::booleanValue).hasSize(1))
                 .expectComplete().verify(TIMEOUT);
         StepVerifier.create(countCapacities(capacity.name())).expectNext(1L).expectComplete().verify(TIMEOUT);
+    }
+
+    @Test
+    void ordersAndPaginatesUsingBoundParameters() {
+        String prefix = "Page-" + UUID.randomUUID();
+        Mono<Void> test = Mono.usingWhen(Mono.just(prefix), name ->
+                Flux.concat(
+                        persistence.save(new Capacity(null, name + "-A", "Test", List.of(1L, 2L, 3L, 4L))),
+                        persistence.save(new Capacity(null, name + "-B", "Test", List.of(1L, 2L, 3L))),
+                        persistence.save(new Capacity(null, name + "-C", "Test", List.of(1L, 2L, 3L, 4L))))
+                        .collectList()
+                        .flatMap(saved -> {
+                            List<Long> ids = saved.stream().map(Capacity::id).toList();
+                            return Mono.when(
+                                    assertOrder(ids, "name", "asc", List.of(ids.get(0), ids.get(1), ids.get(2))),
+                                    assertOrder(ids, "name", "desc", List.of(ids.get(2), ids.get(1), ids.get(0))),
+                                    assertOrder(ids, "technologyCount", "asc", List.of(ids.get(1), ids.get(0), ids.get(2))),
+                                    assertOrder(ids, "technologyCount", "desc", List.of(ids.get(0), ids.get(2), ids.get(1))),
+                                    assertOffset());
+                        }), name -> database.sql("DELETE FROM capacidades WHERE name LIKE :prefix")
+                        .bind("prefix", name + "-%").fetch().rowsUpdated().then());
+
+        StepVerifier.create(test).expectComplete().verify(TIMEOUT);
+    }
+
+    private Mono<Void> assertOrder(List<Long> ids, String sortBy, String direction, List<Long> expected) {
+        return repository.findPage(Integer.MAX_VALUE, 0, sortBy, direction)
+                .map(entity -> entity.getId())
+                .filter(ids::contains)
+                .collectList()
+                .doOnNext(actual -> assertThat(actual).isEqualTo(expected))
+                .then();
+    }
+
+    private Mono<Void> assertOffset() {
+        return Mono.zip(
+                        repository.findPage(Integer.MAX_VALUE, 0, "name", "asc").map(entity -> entity.getId()).collectList(),
+                        repository.findPage(2, 1, "name", "asc").map(entity -> entity.getId()).collectList())
+                .doOnNext(result -> assertThat(result.getT2())
+                        .isEqualTo(result.getT1().subList(1, 3)))
+                .then();
     }
 
     private Mono<Long> countCapacities(String name) {

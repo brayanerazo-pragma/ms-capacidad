@@ -4,6 +4,7 @@ import com.example.resilient_api.domain.api.CapacityServicePort;
 import com.example.resilient_api.domain.enums.TechnicalMessage;
 import com.example.resilient_api.domain.exceptions.BusinessException;
 import com.example.resilient_api.infrastructure.entrypoints.dto.CapacityRequest;
+import com.example.resilient_api.infrastructure.entrypoints.dto.CapacityListQuery;
 import com.example.resilient_api.infrastructure.entrypoints.mapper.CapacityMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -26,5 +27,12 @@ public class CapacityHandler {
                 .flatMap(service::register)
                 .map(mapper::toResponse)
                 .flatMap(saved -> ServerResponse.status(HttpStatus.CREATED).bodyValue(saved));
+    }
+
+    public Mono<ServerResponse> list(ServerRequest request) {
+        CapacityListQuery query = CapacityListQuery.from(request);
+        return service.list(query.page(), query.size(), query.sortBy(), query.direction())
+                .map(result -> mapper.toPageResponse(result, query))
+                .flatMap(response -> ServerResponse.ok().bodyValue(response));
     }
 }

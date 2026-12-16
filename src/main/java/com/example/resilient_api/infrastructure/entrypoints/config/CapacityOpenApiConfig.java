@@ -3,6 +3,11 @@ package com.example.resilient_api.infrastructure.entrypoints.config;
 import com.example.resilient_api.infrastructure.entrypoints.dto.CapacityRequest;
 import com.example.resilient_api.infrastructure.entrypoints.dto.CapacityResponse;
 import com.example.resilient_api.infrastructure.entrypoints.dto.ErrorResponse;
+import com.example.resilient_api.infrastructure.entrypoints.dto.CapacityPageResponse;
+import com.example.resilient_api.infrastructure.entrypoints.dto.CapacityListItemResponse;
+import com.example.resilient_api.infrastructure.entrypoints.dto.TechnologySummaryResponse;
+import com.example.resilient_api.domain.model.CapacitySort;
+import com.example.resilient_api.domain.model.SortDirection;
 import io.swagger.v3.core.converter.ModelConverters;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.Operation;
@@ -11,6 +16,7 @@ import io.swagger.v3.oas.models.media.Content;
 import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.media.StringSchema;
+import io.swagger.v3.oas.models.media.IntegerSchema;
 import io.swagger.v3.oas.models.parameters.Parameter;
 import io.swagger.v3.oas.models.parameters.RequestBody;
 import io.swagger.v3.oas.models.responses.ApiResponse;
@@ -33,7 +39,10 @@ public class CapacityOpenApiConfig {
             converters.read(CapacityRequest.class).forEach(openApi.getComponents()::addSchemas);
             converters.read(CapacityResponse.class).forEach(openApi.getComponents()::addSchemas);
             converters.read(ErrorResponse.class).forEach(openApi.getComponents()::addSchemas);
-            openApi.path("/capacidades", new PathItem().post(new Operation()
+            converters.read(CapacityPageResponse.class).forEach(openApi.getComponents()::addSchemas);
+            converters.read(CapacityListItemResponse.class).forEach(openApi.getComponents()::addSchemas);
+            converters.read(TechnologySummaryResponse.class).forEach(openApi.getComponents()::addSchemas);
+            openApi.path(CapacityListConstants.CAPACITY_PATH, new PathItem().post(new Operation()
                     .operationId("registrarCapacidad")
                     .tags(List.of("Capacidades"))
                     .summary("Registrar una capacidad")
@@ -52,6 +61,38 @@ public class CapacityOpenApiConfig {
                             .addApiResponse("415", response("Tipo de contenido no soportado", "ErrorResponse"))
                             .addApiResponse("500", response("Error interno", "ErrorResponse"))
                             .addApiResponse("503", response("Servicio de tecnologias no disponible", "ErrorResponse")))));
+            openApi.getPaths().get(CapacityListConstants.CAPACITY_PATH).setGet(new Operation()
+                    .operationId("listarCapacidades")
+                    .tags(List.of("Capacidades"))
+                    .summary("Listar capacidades")
+                    .description("Lista capacidades paginadas y ordenadas por nombre o cantidad de tecnologias. "
+                            + "X-Role es un control por cabecera, no autenticacion.")
+                    .addParametersItem(new Parameter().name("X-Role").in("header").required(true)
+                            .description("Una unica cabecera con valor exacto ADMIN")
+                            .schema(new StringSchema()._enum(List.of("ADMIN"))))
+                    .addParametersItem(new Parameter().name(CapacityListConstants.PAGE_PARAM).in("query").required(false)
+                            .description("Pagina base cero; predeterminado 0")
+                            .schema(new IntegerSchema().minimum(java.math.BigDecimal.ZERO)._default(CapacityListConstants.DEFAULT_PAGE)))
+                    .addParametersItem(new Parameter().name(CapacityListConstants.SIZE_PARAM).in("query").required(false)
+                            .description("Tamano de pagina; predeterminado 10, minimo 1 y maximo 100")
+                            .schema(new IntegerSchema().minimum(java.math.BigDecimal.ONE)
+                                    .maximum(java.math.BigDecimal.valueOf(CapacityListConstants.MAX_SIZE))._default(CapacityListConstants.DEFAULT_SIZE)))
+                    .addParametersItem(new Parameter().name(CapacityListConstants.SORT_BY_PARAM).in("query").required(false)
+                            .description("Campo de ordenamiento")
+                            .schema(new StringSchema()._enum(List.of(CapacitySort.NAME.value(),
+                                    CapacitySort.TECHNOLOGY_COUNT.value()))
+                                    ._default(CapacitySort.NAME.value())))
+                    .addParametersItem(new Parameter().name(CapacityListConstants.DIRECTION_PARAM).in("query").required(false)
+                            .description("Direccion de ordenamiento")
+                            .schema(new StringSchema()._enum(List.of(SortDirection.ASC.value(),
+                                    SortDirection.DESC.value()))._default(SortDirection.ASC.value())))
+                    .responses(new ApiResponses()
+                            .addApiResponse("200", response("Capacidades paginadas", "CapacityPageResponse"))
+                            .addApiResponse("400", response("Parametros invalidos", "ErrorResponse"))
+                            .addApiResponse("403", response("Cabecera de rol ausente, invalida o multiple", "ErrorResponse"))
+                            .addApiResponse("404", response("Tecnologia asociada inexistente", "ErrorResponse"))
+                            .addApiResponse("500", response("Error interno", "ErrorResponse"))
+                            .addApiResponse("503", response("Servicio de tecnologias no disponible", "ErrorResponse"))));
         };
     }
 

@@ -10,6 +10,8 @@ import io.swagger.v3.oas.models.PathItem;
 import io.swagger.v3.oas.models.media.Content;
 import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.media.Schema;
+import io.swagger.v3.oas.models.media.StringSchema;
+import io.swagger.v3.oas.models.parameters.Parameter;
 import io.swagger.v3.oas.models.parameters.RequestBody;
 import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.responses.ApiResponses;
@@ -36,11 +38,15 @@ public class CapacityOpenApiConfig {
                     .tags(List.of("Capacidades"))
                     .summary("Registrar una capacidad")
                     .description("Nombre y descripcion obligatorios; de 3 a 20 IDs positivos, distintos y existentes. "
-                            + "El endpoint no implementa autenticacion ni autorizacion.")
+                            + "X-Role es un control por cabecera, no un mecanismo de autenticacion.")
+                    .addParametersItem(new Parameter().name("X-Role").in("header").required(true)
+                            .description("Una unica cabecera con valor exacto ADMIN")
+                            .schema(new StringSchema()._enum(List.of("ADMIN"))))
                     .requestBody(new RequestBody().required(true).content(json("CapacityRequest")))
                     .responses(new ApiResponses()
                             .addApiResponse("201", response("Capacidad registrada", "CapacityResponse"))
                             .addApiResponse("400", response("Solicitud invalida", "ErrorResponse"))
+                            .addApiResponse("403", response("Cabecera de rol ausente, invalida o multiple", "ErrorResponse"))
                             .addApiResponse("404", response("Tecnologia inexistente", "ErrorResponse"))
                             .addApiResponse("409", response("Nombre duplicado", "ErrorResponse"))
                             .addApiResponse("415", response("Tipo de contenido no soportado", "ErrorResponse"))

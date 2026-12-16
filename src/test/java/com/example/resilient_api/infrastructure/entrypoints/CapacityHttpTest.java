@@ -18,6 +18,7 @@ import reactor.core.publisher.Mono;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest(properties = {
@@ -55,7 +56,10 @@ class CapacityHttpTest {
         client.get().uri("/v3/api-docs").exchange().expectStatus().isOk().expectBody()
                 .jsonPath("$.paths['/capacidades'].post.operationId").isEqualTo("registrarCapacidad")
                 .jsonPath("$.paths['/capacidades'].post.responses['201']").exists()
+                .jsonPath("$.paths['/capacidades'].post.responses['403']").exists()
                 .jsonPath("$.paths['/capacidades'].post.responses['503']").exists()
+                .jsonPath("$.paths['/capacidades'].post.parameters[0].name").isEqualTo("X-Role")
+                .jsonPath("$.paths['/capacidades'].post.parameters[0].required").isEqualTo(true)
                 .jsonPath("$.components.schemas.CapacityRequest.properties.name.maxLength").isEqualTo(50)
                 .jsonPath("$.components.schemas.CapacityRequest.properties.description.maxLength").isEqualTo(90)
                 .jsonPath("$.components.schemas.CapacityRequest.properties.technologyIds.minItems").isEqualTo(3)
@@ -70,7 +74,7 @@ class CapacityHttpTest {
     }
 
     @Test
-    void registersWithoutClaimingAuthentication() {
+    void registersWithAdminHeader() {
         post(REQUEST).expectStatus().isCreated().expectBody()
                 .json("{\"id\":7,\"name\":\"Backend\",\"description\":\"Desarrollo\",\"technologyIds\":[1,2,3]}", true);
     }
@@ -82,12 +86,30 @@ class CapacityHttpTest {
                 .jsonPath("$.param").isEqualTo("technologyIds");
         post("{invalid").expectStatus().isBadRequest().expectBody()
                 .jsonPath("$.message").isEqualTo("El cuerpo de la solicitud no es valido");
-        client.post().uri("/capacidades").contentType(MediaType.TEXT_PLAIN).bodyValue("bad")
+        client.post().uri("/capacidades").header("X-Role", "ADMIN").contentType(MediaType.TEXT_PLAIN).bodyValue("bad")
                 .exchange().expectStatus().isEqualTo(415).expectBody()
                 .jsonPath("$.message").isEqualTo("Unsupported Media Type");
         when(persistence.existsByName("Backend")).thenReturn(Mono.just(true));
         post(REQUEST).expectStatus().isEqualTo(409).expectBody()
                 .jsonPath("$.code").isEqualTo("409");
+    }
+
+    @Test
+    void rejectsMissingInvalidAndMultipleRolesBeforeCallingUseCase() {
+        client.post().uri("/capacidades").contentType(MediaType.APPLICATION_JSON).bodyValue(REQUEST)
+                .exchange().expectStatus().isForbidden().expectBody()
+                .jsonPath("$.code").isEqualTo("403")
+                .jsonPath("$.message").isEqualTo(TechnicalMessage.ADMIN_ROLE_REQUIRED.getMessage())
+                .jsonPath("$.param").isEqualTo("X-Role");
+        for (String role : new String[]{"", "PERSONA", "admin", "ADMIN,PERSONA"}) {
+            client.post().uri("/capacidades").header("X-Role", role)
+                    .contentType(MediaType.APPLICATION_JSON).bodyValue(REQUEST)
+                    .exchange().expectStatus().isForbidden();
+        }
+        client.post().uri("/capacidades").header("X-Role", "ADMIN", "PERSONA")
+                .contentType(MediaType.APPLICATION_JSON).bodyValue(REQUEST)
+                .exchange().expectStatus().isForbidden();
+        verifyNoInteractions(persistence, gateway);
     }
 
     @Test
@@ -104,7 +126,7 @@ class CapacityHttpTest {
     }
 
     private WebTestClient.ResponseSpec post(String body) {
-        return client.post().uri("/capacidades").contentType(MediaType.APPLICATION_JSON)
+        return client.post().uri("/capacidades").header("X-Role", "ADMIN").contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(body).exchange();
     }
 }

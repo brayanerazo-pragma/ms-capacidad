@@ -18,6 +18,7 @@ public enum TechnicalMessage {
     INVALID_TECHNOLOGY_COUNT("400", "Una capacidad debe tener entre 3 y 20 tecnologias", "technologyIds"),
     DUPLICATE_OR_INVALID_TECHNOLOGY("400", "Las tecnologias deben ser únicas y tener identificadores válidos", "technologyIds"),
     CAPACITY_ALREADY_EXISTS("409", "Ya existe una capacidad con ese nombre", "name"),
+    ADMIN_ROLE_REQUIRED("403", "Se requiere el rol ADMIN para registrar capacidades", "X-Role"),
     TECHNOLOGY_NOT_FOUND("404", "Una tecnología asociada no existe", "technologyIds"),
     TECHNOLOGY_SERVICE_UNAVAILABLE("503", "El servicio de tecnologias no está disponible", "");
 

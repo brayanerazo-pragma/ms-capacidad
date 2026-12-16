@@ -48,7 +48,8 @@ de `application.yaml`. No se guarda la capacidad si falla la validacion externa.
 
 ## Registrar capacidad
 
-`POST /capacidades`, con `Content-Type: application/json`:
+`POST /capacidades`, con `Content-Type: application/json` y una unica cabecera
+`X-Role: ADMIN`:
 
 ```json
 {"name":"Backend","description":"Desarrollo backend","technologyIds":[1,2,3]}
@@ -59,7 +60,8 @@ son obligatorios y tienen un maximo de 50 y 90 caracteres respectivamente.
 El nombre es unico; se requiere entre 3 y 20 IDs positivos, diferentes y
 existentes en `ms-tecnologia`. Los errores devuelven `code`, `message` y
 `param`: `400` para solicitudes invalidas, `404` para tecnologias inexistentes,
-`409` para nombres duplicados, `503` si la consulta externa falla y `500` para
+`403` si falta la cabecera de rol o es invalida, `409` para nombres duplicados,
+`503` si la consulta externa falla y `500` para
 errores internos. `415` indica un tipo de contenido no admitido.
 
 El modelo `Capacity` valida sus invariantes al construirse, normaliza los
@@ -82,8 +84,10 @@ Configure `CAPACITY_TEST_DB_URL`, `CAPACITY_TEST_DB_USERNAME`,
 Estas pruebas crean tablas si no existen e insertan datos; no use una base
 compartida o de produccion.
 
-No se ha implementado autenticacion ni autorizacion del endpoint. La cabecera
-utilizada para consultar tecnologias no garantiza identidad ni acceso seguro.
+El filtro comprueba la cabecera `X-Role`, pero esta puede ser enviada por
+cualquier cliente: no se ha implementado autenticacion ni autorizacion efectiva.
+La cabecera utilizada para consultar tecnologias tampoco garantiza identidad ni
+acceso seguro.
 
 ## Swagger
 

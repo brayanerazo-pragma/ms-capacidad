@@ -2,6 +2,7 @@ package com.example.resilient_api.infrastructure.adapters.technologyadapter;
 
 import com.example.resilient_api.domain.enums.TechnicalMessage;
 import com.example.resilient_api.domain.exceptions.BusinessException;
+import com.example.resilient_api.domain.model.Technology;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import org.junit.jupiter.api.Test;
@@ -97,6 +98,43 @@ class TechnologyAdapterTest {
         breaker.transitionToHalfOpenState();
         StepVerifier.create(adapter.existsById(1L)).expectNext(true).expectComplete().verify(VERIFY_TIMEOUT);
         assertEquals(CircuitBreaker.State.CLOSED, breaker.getState());
+    }
+
+    @Test
+    void batchLookupRetriesTransientFailuresAndReturnsTechnology() {
+        AtomicInteger calls = new AtomicInteger();
+        TechnologyAdapter adapter = adapter(request -> calls.incrementAndGet() < 3
+                ? response(503) : jsonResponse("{\"id\":7,\"name\":\"Java\"}"),
+                breaker(5), 2, Duration.ofSeconds(1));
+        StepVerifier.create(adapter.findById(7L))
+                .expectNext(new Technology(7L, "Java")).expectComplete().verify(VERIFY_TIMEOUT);
+        assertEquals(3, calls.get());
+    }
+
+    @Test
+    void batchLookupReports404AndUnavailableResponses() {
+        TechnologyAdapter missing = adapter(request -> response(404), breaker(5), 0, Duration.ofSeconds(1));
+        StepVerifier.create(missing.findById(7L)).expectErrorSatisfies(error ->
+                assertEquals(TechnicalMessage.TECHNOLOGY_NOT_FOUND,
+                        ((BusinessException) error).getTechnicalMessage())).verify(VERIFY_TIMEOUT);
+        TechnologyAdapter invalid = adapter(request -> jsonResponse("{bad"), breaker(5), 0, Duration.ofSeconds(1));
+        StepVerifier.create(invalid.findById(7L)).expectErrorSatisfies(error ->
+                assertEquals(TechnicalMessage.TECHNOLOGY_SERVICE_UNAVAILABLE,
+                        ((BusinessException) error).getTechnicalMessage())).verify(VERIFY_TIMEOUT);
+        AtomicInteger calls = new AtomicInteger();
+        TechnologyAdapter timeout = adapter(request -> {
+            calls.incrementAndGet();
+            return Mono.never();
+        }, breaker(5), 1, Duration.ofMillis(20));
+        StepVerifier.create(timeout.findById(7L)).expectErrorSatisfies(error ->
+                assertEquals(TechnicalMessage.TECHNOLOGY_SERVICE_UNAVAILABLE,
+                        ((BusinessException) error).getTechnicalMessage())).verify(VERIFY_TIMEOUT);
+        assertEquals(2, calls.get());
+    }
+
+    private static Mono<ClientResponse> jsonResponse(String body) {
+        return Mono.just(ClientResponse.create(HttpStatusCode.valueOf(200))
+                .header("Content-Type", "application/json").body(body).build());
     }
 
     private static Mono<ClientResponse> response(int status) {

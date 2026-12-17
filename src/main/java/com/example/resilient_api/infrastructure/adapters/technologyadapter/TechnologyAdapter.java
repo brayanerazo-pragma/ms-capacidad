@@ -10,6 +10,9 @@ import io.github.resilience4j.reactor.circuitbreaker.operator.CircuitBreakerOper
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
+import org.springframework.core.codec.DecodingException;
+import org.springframework.core.io.buffer.DataBufferLimitException;
+import org.springframework.web.reactive.function.UnsupportedMediaTypeException;
 import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
 
@@ -64,6 +67,7 @@ public class TechnologyAdapter implements TechnologyGateway {
                     if (response.statusCode().value() == 404) {
                         return Mono.error(new BusinessException(TechnicalMessage.TECHNOLOGY_NOT_FOUND));
                     }
+
                     if (response.statusCode().is2xxSuccessful()) {
                         return response.bodyToMono(TechnologyResponse.class)
                                 .map(body -> new Technology(body.id(), body.name()));
@@ -75,7 +79,9 @@ public class TechnologyAdapter implements TechnologyGateway {
                         .filter(TechnologyAdapter::isTransientFailure)
                         .onRetryExhaustedThrow((spec, signal) -> signal.failure()))
                 .transformDeferred(CircuitBreakerOperator.of(circuitBreaker))
-                .onErrorMap(TechnologyAdapter::isDependencyFailure,
+                .onErrorMap(error -> isDependencyFailure(error) || error instanceof DecodingException
+                                || error instanceof UnsupportedMediaTypeException
+                                || error instanceof DataBufferLimitException,
                         error -> new BusinessException(error, TechnicalMessage.TECHNOLOGY_SERVICE_UNAVAILABLE));
     }
 

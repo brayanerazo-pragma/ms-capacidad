@@ -5,6 +5,8 @@ import com.example.resilient_api.domain.model.CapacityPage;
 import com.example.resilient_api.domain.model.SortDirection;
 import com.example.resilient_api.domain.model.CapacitySort;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Flux;
+import java.util.List;
 
 public interface CapacityPersistencePort {
     Mono<Boolean> existsByName(String name);
@@ -12,4 +14,6 @@ public interface CapacityPersistencePort {
     Mono<Capacity> save(Capacity capacity);
 
     Mono<CapacityPage> findPage(int page, int size, CapacitySort sortBy, SortDirection direction);
+
+    Flux<Capacity> findByIds(List<Long> ids);
 }

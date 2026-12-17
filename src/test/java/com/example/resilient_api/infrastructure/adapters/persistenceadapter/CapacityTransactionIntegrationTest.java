@@ -125,6 +125,25 @@ class CapacityTransactionIntegrationTest {
         StepVerifier.create(test).expectComplete().verify(TIMEOUT);
     }
 
+    @Test
+    void findsExistingCapacitiesByIdsWithAssociations() {
+        String prefix = "Batch-" + UUID.randomUUID();
+        Mono<Void> test = Mono.usingWhen(Mono.just(prefix), name ->
+                        Flux.concat(
+                                        persistence.save(new Capacity(null, name + "-A", "Test", List.of(1L, 2L, 3L))),
+                                        persistence.save(new Capacity(null, name + "-B", "Test", List.of(4L, 5L, 6L))))
+                                .collectList()
+                                .flatMap(saved -> persistence.findByIds(List.of(saved.get(0).id(), saved.get(1).id(),
+                                                Long.MAX_VALUE))
+                                        .collectList()
+                                        .doOnNext(found -> {
+                                            assertThat(found).containsExactlyInAnyOrderElementsOf(saved);
+                                        }).then()),
+                name -> database.sql("DELETE FROM capacidades WHERE name LIKE :prefix")
+                        .bind("prefix", name + "-%").fetch().rowsUpdated().then());
+        StepVerifier.create(test).expectComplete().verify(TIMEOUT);
+    }
+
     private Mono<Void> assertOrder(List<Long> ids, String sortBy, String direction, List<Long> expected) {
         return repository.findPage(Integer.MAX_VALUE, 0, sortBy, direction)
                 .map(entity -> entity.getId())

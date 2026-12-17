@@ -12,6 +12,7 @@ import com.example.resilient_api.domain.spi.TechnologyGateway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;
 import reactor.test.StepVerifier;
 
@@ -178,5 +179,29 @@ class CapacityUseCaseTest {
                 .assertNext(page -> assertEquals(java.util.List.of(1L, 2L),
                         page.content().stream().map(capacity -> capacity.id()).toList()))
                 .verifyComplete();
+    }
+
+    @Test
+    void listingStillReportsMissingTechnology() {
+        Capacity capacity = new Capacity(1L, "A", "Test", java.util.List.of(1L, 2L, 3L));
+        when(persistence.findPage(0, 10, CapacitySort.NAME, SortDirection.ASC))
+                .thenReturn(Mono.just(new CapacityPage(java.util.List.of(capacity), 1)));
+        when(gateway.findById(any())).thenReturn(
+                Mono.error(new BusinessException(TechnicalMessage.TECHNOLOGY_NOT_FOUND)));
+
+        StepVerifier.create(useCase.list(0, 10, CapacitySort.NAME, SortDirection.ASC))
+                .expectErrorSatisfies(ex -> assertEquals(TechnicalMessage.TECHNOLOGY_NOT_FOUND,
+                        ((BusinessException) ex).getTechnicalMessage()))
+                .verify();
+    }
+
+    @Test
+    void batchLookupIsDeferredAndDeduplicatesIds() {
+        when(persistence.findByIds(java.util.List.of(1L, 2L))).thenReturn(Flux.empty());
+        var result = useCase.findByIds(java.util.List.of(1L, 1L, 2L));
+        verifyNoInteractions(persistence, gateway);
+        StepVerifier.create(result).expectNext(java.util.List.of()).verifyComplete();
+        verify(persistence).findByIds(java.util.List.of(1L, 2L));
+        verifyNoInteractions(gateway);
     }
 }

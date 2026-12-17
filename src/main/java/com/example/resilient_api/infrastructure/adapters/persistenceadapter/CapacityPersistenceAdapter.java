@@ -71,4 +71,12 @@ public class CapacityPersistenceAdapter implements CapacityPersistencePort {
                 .map(result -> new CapacityPage(result.getT2(), result.getT1()));
     }
 
+    @Override
+    public Flux<Capacity> findByIds(List<Long> ids) {
+        return capacityRepository.findAllById(ids)
+                .flatMap(entity -> capacityRepository.findTechnologyIds(entity.getId())
+                        .collectList()
+                        .map(technologyIds -> new Capacity(entity.getId(), entity.getName(),
+                                entity.getDescription(), technologyIds)));
+    }
 }

@@ -11,6 +11,7 @@ public enum TechnicalMessage {
     INTERNAL_ERROR_IN_ADAPTERS("PRC501","Something went wrong in adapters, please try again", ""),
     INVALID_REQUEST("400", "Bad Request, please verify data", ""),
     INVALID_PARAMETERS(INVALID_REQUEST.getCode(), "Bad Parameters, please verify data", ""),
+    INVALID_CAPACITY_IDS("400", "Se requieren entre 1 y 100 IDs de capacidades positivos", "ids"),
     INVALID_MESSAGE_ID("404", "Invalid Message ID, please verify", "messageId"),
     UNSUPPORTED_OPERATION("501", "Method not supported, please try again", ""),
     INVALID_CAPACITY_NAME("400", "El nombre de la capacidad es obligatorio y no puede superar 50 caracteres", "name"),

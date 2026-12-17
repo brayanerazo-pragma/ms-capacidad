@@ -93,3 +93,24 @@ acceso seguro.
 
 Con el servicio iniciado, Swagger UI esta en `/swagger-ui.html` y el contrato
 OpenAPI en `/v3/api-docs`.
+
+## Consultar capacidades por IDs
+
+`POST /capacidades/por-ids` requiere `Content-Type: application/json` y una
+unica cabecera `X-Role: ADMIN` (esta cabecera no autentica al consumidor):
+
+```json
+{"ids":[1,2]}
+```
+
+La lista debe contener entre 1 y 100 enteros positivos. Los IDs repetidos se
+deduplican y los inexistentes se omiten. La respuesta `200` es una lista sin
+orden garantizado, por ejemplo:
+
+```json
+[{"id":1,"nombre":"Backend","tecnologias":[{"id":1,"nombre":"Java"}]}]
+```
+
+Una tecnologia con respuesta `404` se omite; otros fallos del servicio de
+tecnologias producen `503`. Se devuelve `400` ante entrada invalida, `403`
+si falta o es invalida la cabecera y `500` ante errores internos.

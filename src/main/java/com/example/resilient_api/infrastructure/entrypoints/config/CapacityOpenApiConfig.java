@@ -6,6 +6,9 @@ import com.example.resilient_api.infrastructure.entrypoints.dto.ErrorResponse;
 import com.example.resilient_api.infrastructure.entrypoints.dto.CapacityPageResponse;
 import com.example.resilient_api.infrastructure.entrypoints.dto.CapacityListItemResponse;
 import com.example.resilient_api.infrastructure.entrypoints.dto.TechnologySummaryResponse;
+import com.example.resilient_api.infrastructure.entrypoints.dto.CapacityIdsRequest;
+import com.example.resilient_api.infrastructure.entrypoints.dto.CapacityByIdResponse;
+import com.example.resilient_api.infrastructure.entrypoints.dto.TechnologyByIdResponse;
 import com.example.resilient_api.domain.model.CapacitySort;
 import com.example.resilient_api.domain.model.SortDirection;
 import io.swagger.v3.core.converter.ModelConverters;
@@ -17,6 +20,7 @@ import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.media.StringSchema;
 import io.swagger.v3.oas.models.media.IntegerSchema;
+import io.swagger.v3.oas.models.media.ArraySchema;
 import io.swagger.v3.oas.models.parameters.Parameter;
 import io.swagger.v3.oas.models.parameters.RequestBody;
 import io.swagger.v3.oas.models.responses.ApiResponse;
@@ -42,6 +46,9 @@ public class CapacityOpenApiConfig {
             converters.read(CapacityPageResponse.class).forEach(openApi.getComponents()::addSchemas);
             converters.read(CapacityListItemResponse.class).forEach(openApi.getComponents()::addSchemas);
             converters.read(TechnologySummaryResponse.class).forEach(openApi.getComponents()::addSchemas);
+            converters.read(CapacityIdsRequest.class).forEach(openApi.getComponents()::addSchemas);
+            converters.read(CapacityByIdResponse.class).forEach(openApi.getComponents()::addSchemas);
+            converters.read(TechnologyByIdResponse.class).forEach(openApi.getComponents()::addSchemas);
             openApi.path(CapacityListConstants.CAPACITY_PATH, new PathItem().post(new Operation()
                     .operationId("registrarCapacidad")
                     .tags(List.of("Capacidades"))
@@ -93,6 +100,27 @@ public class CapacityOpenApiConfig {
                             .addApiResponse("404", response("Tecnologia asociada inexistente", "ErrorResponse"))
                             .addApiResponse("500", response("Error interno", "ErrorResponse"))
                             .addApiResponse("503", response("Servicio de tecnologias no disponible", "ErrorResponse"))));
+            openApi.path(CapacityListConstants.CAPACITY_BY_IDS_PATH, new PathItem().post(new Operation()
+                    .operationId("consultarCapacidadesPorIds")
+                    .tags(List.of("Capacidades"))
+                    .summary("Consultar capacidades por IDs")
+                    .description("Recibe de 1 a 100 IDs enteros positivos. Los duplicados se eliminan; "
+                            + "las capacidades inexistentes y tecnologias con respuesta 404 se omiten. "
+                            + "No se garantiza el orden. X-Role es solo un filtro de cabecera y no autentica.")
+                    .addParametersItem(new Parameter().name("X-Role").in("header").required(true)
+                            .description("Una unica cabecera con valor exacto ADMIN")
+                            .schema(new StringSchema()._enum(List.of("ADMIN"))))
+                    .requestBody(new RequestBody().required(true).content(json("CapacityIdsRequest")))
+                    .responses(new ApiResponses()
+                            .addApiResponse("200", new ApiResponse().description("Capacidades encontradas")
+                                    .content(new Content().addMediaType(org.springframework.http.MediaType.APPLICATION_JSON_VALUE,
+                                            new MediaType().schema(new ArraySchema()
+                                                    .items(new Schema<>().$ref("#/components/schemas/CapacityByIdResponse"))))))
+                            .addApiResponse("400", response("Solicitud invalida", "ErrorResponse"))
+                            .addApiResponse("403", response("Cabecera de rol ausente o invalida", "ErrorResponse"))
+                            .addApiResponse("415", response("Tipo de contenido no soportado", "ErrorResponse"))
+                            .addApiResponse("500", response("Error interno", "ErrorResponse"))
+                            .addApiResponse("503", response("Servicio de tecnologias no disponible", "ErrorResponse")))));
         };
     }
 

@@ -16,6 +16,7 @@ public class CapacityRouter {
     @Bean
     public RouterFunction<ServerResponse> capacityRoutes(CapacityHandler handler) {
         return route(POST(CapacityListConstants.CAPACITY_PATH), handler::register)
-                .and(route(GET(CapacityListConstants.CAPACITY_PATH), handler::list));
+                .and(route(GET(CapacityListConstants.CAPACITY_PATH), handler::list))
+                .and(route(POST(CapacityListConstants.CAPACITY_BY_IDS_PATH), handler::findByIds));
     }
 }

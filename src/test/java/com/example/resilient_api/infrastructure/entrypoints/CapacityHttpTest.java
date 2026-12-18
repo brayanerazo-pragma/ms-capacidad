@@ -4,6 +4,9 @@ import com.example.resilient_api.domain.enums.TechnicalMessage;
 import com.example.resilient_api.domain.exceptions.BusinessException;
 import com.example.resilient_api.domain.model.Capacity;
 import com.example.resilient_api.domain.model.CapacityPage;
+import com.example.resilient_api.domain.model.CapacityDeletionOperation;
+import com.example.resilient_api.domain.model.CapacityDeletionResult;
+import com.example.resilient_api.domain.model.CapacityDeletionStatus;
 import com.example.resilient_api.domain.model.Technology;
 import com.example.resilient_api.domain.model.CapacitySort;
 import com.example.resilient_api.domain.model.SortDirection;
@@ -19,18 +22,21 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Mono;
 import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest(properties = {
         "spring.r2dbc.url=r2dbc:mysql://localhost:3306/capacity_test",
         "spring.r2dbc.username=test",
         "spring.r2dbc.password=test",
-        "spring.sql.init.mode=never"
+        "spring.sql.init.mode=never",
+        "technology-service.references.scheduling-enabled=false"
 })
 @AutoConfigureWebTestClient
 class CapacityHttpTest {
@@ -76,6 +82,15 @@ class CapacityHttpTest {
                 .jsonPath("$.paths['/capacidades'].get.responses['400']").exists()
                 .jsonPath("$.paths['/capacidades'].get.responses['403']").exists()
                 .jsonPath("$.components.schemas.CapacityPageResponse.properties.page.example").isEqualTo(0);
+
+        client.get().uri("/v3/api-docs").exchange().expectStatus().isOk().expectBody()
+                .jsonPath("$.paths['/capacidades/eliminaciones'].post.operationId").isEqualTo("eliminarCapacidades")
+                .jsonPath("$.paths['/capacidades/eliminaciones'].post.responses['200']").exists()
+                .jsonPath("$.paths['/capacidades/eliminaciones'].post.responses['202']").exists()
+                .jsonPath("$.paths['/capacidades/eliminaciones'].post.responses['409']").exists()
+                .jsonPath("$.paths['/capacidades/eliminaciones'].post.parameters[1].name")
+                .isEqualTo("Idempotency-Key")
+                .jsonPath("$.components.schemas.CapacityDeletionResponse.properties.results").exists();
 
         String location = client.get().uri("/swagger-ui.html").exchange()
                 .expectStatus().is3xxRedirection().returnResult(Void.class)
@@ -178,8 +193,91 @@ class CapacityHttpTest {
                 .jsonPath("$.code").isEqualTo("500");
     }
 
+    @Test
+    void deletesCapacitiesIdempotentlyAndReportsPendingCleanup() {
+        UUID operationId = UUID.randomUUID();
+        when(persistence.deleteCapacities(operationId, List.of(1L, 2L)))
+                .thenReturn(Mono.just(new CapacityDeletionOperation(operationId, false, List.of(
+                        new CapacityDeletionResult(1L, CapacityDeletionStatus.ELIMINADA),
+                        new CapacityDeletionResult(2L, CapacityDeletionStatus.INEXISTENTE)))));
+
+        delete("{\"ids\":[2,1,1]}", "ADMIN", operationId.toString())
+                .expectStatus().isOk().expectBody()
+                .jsonPath("$.operationId").isEqualTo(operationId.toString())
+                .jsonPath("$.pending").isEqualTo(false)
+                .jsonPath("$.results[0].id").isEqualTo(1)
+                .jsonPath("$.results[0].status").isEqualTo("ELIMINADA")
+                .jsonPath("$.results[1].status").isEqualTo("INEXISTENTE");
+        verify(persistence).deleteCapacities(operationId, List.of(1L, 2L));
+
+        UUID pendingId = UUID.randomUUID();
+        when(persistence.deleteCapacities(pendingId, List.of(3L)))
+                .thenReturn(Mono.just(new CapacityDeletionOperation(pendingId, true, List.of(
+                        new CapacityDeletionResult(3L, CapacityDeletionStatus.PENDIENTE)))));
+        delete("{\"ids\":[3]}", "ADMIN", pendingId.toString())
+                .expectStatus().isAccepted().expectBody()
+                .jsonPath("$.pending").isEqualTo(true)
+                .jsonPath("$.results[0].status").isEqualTo("PENDIENTE");
+    }
+
+    @Test
+    void validatesDeletionKeyIdsAndAuthorization() {
+        UUID operationId = UUID.fromString("abcdefab-cdef-4abc-8def-abcdefabcdef");
+        delete("{\"ids\":[1]}", "ADMIN")
+                .expectStatus().isBadRequest().expectBody().jsonPath("$.param").isEqualTo("Idempotency-Key");
+        delete("{\"ids\":[1]}", "ADMIN", operationId.toString().toUpperCase())
+                .expectStatus().isBadRequest();
+        delete("{\"ids\":[1]}", "ADMIN", operationId.toString(), UUID.randomUUID().toString())
+                .expectStatus().isBadRequest();
+        delete("{\"ids\":[0]}", "ADMIN", operationId.toString())
+                .expectStatus().isBadRequest();
+        delete("{\"ids\":[]}", "ADMIN", operationId.toString())
+                .expectStatus().isBadRequest();
+        delete("{\"ids\":[1]}", null, operationId.toString())
+                .expectStatus().isForbidden();
+        verifyNoInteractions(persistence, gateway);
+    }
+
+    @Test
+    void returnsConflictForReusedKeyAndDependencyConflict() {
+        UUID operationId = UUID.randomUUID();
+        when(persistence.deleteCapacities(operationId, List.of(1L))).thenReturn(Mono.error(
+                new BusinessException(TechnicalMessage.IDEMPOTENCY_KEY_REUSED)));
+        delete("{\"ids\":[1]}", "ADMIN", operationId.toString())
+                .expectStatus().isEqualTo(409).expectBody().jsonPath("$.code").isEqualTo("409");
+
+        UUID conflictId = UUID.randomUUID();
+        when(persistence.deleteCapacities(conflictId, List.of(2L))).thenReturn(Mono.error(
+                new BusinessException(TechnicalMessage.TECHNOLOGY_REFERENCE_CONFLICT)));
+        delete("{\"ids\":[2]}", "ADMIN", conflictId.toString())
+                .expectStatus().isEqualTo(409).expectBody().jsonPath("$.code").isEqualTo("409");
+    }
+
+    @Test
+    void reportsUnconfirmedLocalDeletionAsUnavailable() {
+        UUID operationId = UUID.randomUUID();
+        when(persistence.deleteCapacities(operationId, List.of(1L))).thenReturn(Mono.error(
+                new BusinessException(TechnicalMessage.CAPACITY_DELETION_UNCONFIRMED)));
+        delete("{\"ids\":[1]}", "ADMIN", operationId.toString())
+                .expectStatus().isEqualTo(503).expectBody().jsonPath("$.code").isEqualTo("503");
+    }
+
     private WebTestClient.ResponseSpec post(String body) {
         return client.post().uri("/capacidades").header("X-Role", "ADMIN").contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(body).exchange();
+    }
+
+    private WebTestClient.ResponseSpec delete(String body, String role, String... operationKeys) {
+        WebTestClient.RequestBodySpec request = client.post().uri("/capacidades/eliminaciones")
+                .contentType(MediaType.APPLICATION_JSON);
+        if (role != null) {
+            request.header("X-Role", role);
+        }
+        request.headers(headers -> {
+            for (String key : operationKeys) {
+                headers.add("Idempotency-Key", key);
+            }
+        });
+        return request.bodyValue(body).exchange();
     }
 }

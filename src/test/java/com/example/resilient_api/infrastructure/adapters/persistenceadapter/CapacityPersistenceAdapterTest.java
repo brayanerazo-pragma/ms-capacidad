@@ -23,7 +23,8 @@ class CapacityPersistenceAdapterTest {
     void preservesQueryOrderWhenAssociationsCompleteOutOfOrder() {
         CapacityRepository repository = mock(CapacityRepository.class);
         CapacityPersistenceAdapter adapter = new CapacityPersistenceAdapter(repository,
-                mock(ReactiveTransactionManager.class), mock(CapacityEntityMapper.class));
+                mock(ReactiveTransactionManager.class), mock(CapacityEntityMapper.class),
+                mock(TechnologyReferenceCoordinator.class));
         Sinks.Many<Long> delayed = Sinks.many().unicast().onBackpressureBuffer();
 
         when(repository.findPage(10, 20, "name", "asc")).thenReturn(Flux.just(

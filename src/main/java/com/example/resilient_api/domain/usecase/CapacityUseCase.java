@@ -6,6 +6,8 @@ import com.example.resilient_api.domain.exceptions.BusinessException;
 import com.example.resilient_api.domain.model.Capacity;
 import com.example.resilient_api.domain.model.CapacityDetails;
 import com.example.resilient_api.domain.model.CapacityDetailsPage;
+import com.example.resilient_api.domain.model.CapacityDeletionOperation;
+import com.example.resilient_api.domain.model.Technology;
 import com.example.resilient_api.domain.model.SortDirection;
 import com.example.resilient_api.domain.model.CapacitySort;
 import com.example.resilient_api.domain.spi.CapacityPersistencePort;
@@ -14,8 +16,11 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
+import java.util.UUID;
 
 public class CapacityUseCase implements CapacityServicePort {
+    private static final int CAPACITY_LOOKUP_CONCURRENCY = 4;
+    private static final int TECHNOLOGY_LOOKUP_CONCURRENCY = 8;
     private final CapacityPersistencePort capacityPersistence;
     private final TechnologyGateway technologyGateway;
 
@@ -50,6 +55,45 @@ public class CapacityUseCase implements CapacityServicePort {
                                         capacity.description(), technologies)))
                         .collectList()
                         .map(content -> new CapacityDetailsPage(content, pageResult.totalElements())));
+    }
+
+    @Override
+    public Mono<List<CapacityDetails>> findByIds(List<Long> ids) {
+        if (ids == null || ids.isEmpty() || ids.size() > 100
+                || ids.stream().anyMatch(id -> id == null || id <= 0)) {
+            return Mono.error(new BusinessException(TechnicalMessage.INVALID_CAPACITY_IDS));
+        }
+        List<Long> uniqueIds = ids.stream().distinct().toList();
+        return Flux.defer(() -> capacityPersistence.findByIds(uniqueIds))
+                .flatMap(capacity -> Flux.fromIterable(capacity.technologyIds())
+                        .flatMap(this::findAvailableTechnology, TECHNOLOGY_LOOKUP_CONCURRENCY)
+                        .collectList()
+                        .map(technologies -> new CapacityDetails(capacity.id(), capacity.name(),
+                                capacity.description(), technologies)), CAPACITY_LOOKUP_CONCURRENCY)
+                .collectList();
+    }
+
+    @Override
+    public Mono<CapacityDeletionOperation> deleteCapacities(UUID operationId, List<Long> ids) {
+        if (operationId == null) {
+            return Mono.error(new BusinessException(TechnicalMessage.INVALID_IDEMPOTENCY_KEY));
+        }
+        if (ids == null || ids.isEmpty() || ids.size() > 100
+                || ids.stream().anyMatch(id -> id == null || id <= 0)) {
+            return Mono.error(new BusinessException(TechnicalMessage.INVALID_CAPACITY_IDS));
+        }
+        List<Long> normalizedIds = ids.stream().distinct().sorted().toList();
+        return Mono.defer(() -> capacityPersistence.deleteCapacities(operationId, normalizedIds));
+    }
+
+    private Mono<Technology> findAvailableTechnology(Long id) {
+        return technologyGateway.findById(id)
+                .filter(technology -> id.equals(technology.id())
+                        && technology.name() != null && !technology.name().isBlank())
+                .switchIfEmpty(Mono.error(new BusinessException(TechnicalMessage.TECHNOLOGY_SERVICE_UNAVAILABLE)))
+                .onErrorResume(BusinessException.class, error ->
+                        error.getTechnicalMessage() == TechnicalMessage.TECHNOLOGY_NOT_FOUND
+                                ? Mono.empty() : Mono.error(error));
     }
 
     private Mono<Void> validateUniqueName(String name) {

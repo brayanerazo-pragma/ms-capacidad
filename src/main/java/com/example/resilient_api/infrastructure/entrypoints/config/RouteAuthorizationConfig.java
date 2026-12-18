@@ -21,4 +21,16 @@ public class RouteAuthorizationConfig {
         return new RouteRoleRule(HttpMethod.GET, CapacityListConstants.CAPACITY_PATH, Set.of("ADMIN"),
                 TechnicalMessage.ADMIN_ROLE_REQUIRED);
     }
+
+    @Bean
+    public RouteRoleRule capacityByIdsRule() {
+        return new RouteRoleRule(HttpMethod.POST, CapacityListConstants.CAPACITY_BY_IDS_PATH, Set.of("ADMIN"),
+                TechnicalMessage.ADMIN_ROLE_REQUIRED);
+    }
+
+    @Bean
+    public RouteRoleRule capacityDeletionRule() {
+        return new RouteRoleRule(HttpMethod.POST, CapacityListConstants.CAPACITY_DELETION_PATH, Set.of("ADMIN"),
+                TechnicalMessage.ADMIN_ROLE_REQUIRED);
+    }
 }

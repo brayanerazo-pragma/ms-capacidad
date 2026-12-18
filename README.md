@@ -136,6 +136,21 @@ cualquier cliente: no se ha implementado autenticacion ni autorizacion efectiva.
 La cabecera utilizada para consultar tecnologias tampoco garantiza identidad ni
 acceso seguro.
 
+## Listar capacidades (HU-003)
+
+`GET /capacidades` con `X-Role: ADMIN`. Parametros opcionales: `page` (por defecto `0`),
+`size` (por defecto `10`, entre `1` y `100`), `sortBy` (`name` o `technologyCount`, por defecto
+`name`) y `direction` (`asc` o `desc`, por defecto `asc`). El desempate es siempre por `id` ascendente.
+
+Devuelve `200` con `content` (cada capacidad con `id`, `name`, `description` y `technologies`, que
+trae solo `id` y `name`), `totalElements`, `totalPages`, `page`, `size`, `sortBy` y `direction`.
+Una pagina fuera de rango devuelve `content` vacio.
+
+Los nombres de las tecnologias se consultan a `ms-tecnologia` con la misma politica que
+`POST /capacidades/por-ids`: una tecnologia que ya no existe (`404`) se omite de esa capacidad y no
+rompe la pagina; si `ms-tecnologia` no responde se devuelve `503` y no se entrega informacion incompleta.
+`400` para parametros invalidos y `403` sin `X-Role: ADMIN`.
+
 ## Eliminar capacidades (HU-6A)
 
 `POST /capacidades/eliminaciones` requiere `X-Role: ADMIN`, una unica cabecera

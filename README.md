@@ -34,7 +34,7 @@ otro puerto para evitar conflictos y tenga en cuenta que su volumen y datos son
 separados.
 
 Configure `TECHNOLOGY_SERVICE_BASE_URL` para apuntar a `ms-tecnologia`; por
-defecto se usa `http://localhost:8080`. El plazo se configura con
+defecto se usa `http://localhost:8081`. El plazo se configura con
 `TECHNOLOGY_SERVICE_TIMEOUT`, por defecto `2s`. La consulta envia
 `X-Role: ADMIN`, que no autentica al servicio.
 
@@ -90,7 +90,7 @@ No habilite `TECHNOLOGY_CLEANUP_ENABLED` en tecnologia hasta completar la
 reconciliacion de ambas bases. No purgue las claves ni vuelva a una version
 que guarde asociaciones sin reservas mientras el borrado este activo.
 El cliente usa `TECHNOLOGY_SERVICE_BASE_URL` (por defecto
-`http://localhost:8080`), timeouts y reintentos con la misma clave.
+`http://localhost:8081`), timeouts y reintentos con la misma clave.
 Se mantiene `X-Role: ADMIN`: es una cabecera simulada, NO autenticacion.
 
 ### Contrato de registro

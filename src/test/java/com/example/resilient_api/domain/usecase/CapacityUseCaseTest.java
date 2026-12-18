@@ -185,15 +185,36 @@ class CapacityUseCaseTest {
     }
 
     @Test
-    void listingStillReportsMissingTechnology() {
+    void listingOmitsTechnologiesThatNoLongerExistInsteadOfFailingThePage() {
+        Capacity capacity = new Capacity(1L, "A", "Test", java.util.List.of(1L, 2L, 3L));
+        when(persistence.findPage(0, 10, CapacitySort.NAME, SortDirection.ASC))
+                .thenReturn(Mono.just(new CapacityPage(java.util.List.of(capacity), 1)));
+        when(gateway.findById(any())).thenAnswer(invocation -> {
+            Long id = invocation.getArgument(0);
+            return id == 2L
+                    ? Mono.<Technology>error(new BusinessException(TechnicalMessage.TECHNOLOGY_NOT_FOUND))
+                    : Mono.just(new Technology(id, "Technology " + id));
+        });
+
+        StepVerifier.create(useCase.list(0, 10, CapacitySort.NAME, SortDirection.ASC))
+                .assertNext(page -> {
+                    assertEquals(1, page.content().size());
+                    assertEquals(java.util.Set.of(1L, 3L), page.content().get(0).technologies().stream()
+                            .map(Technology::id).collect(java.util.stream.Collectors.toSet()));
+                })
+                .verifyComplete();
+    }
+
+    @Test
+    void listingFailsWithServiceUnavailableWhenTechnologyServiceIsDown() {
         Capacity capacity = new Capacity(1L, "A", "Test", java.util.List.of(1L, 2L, 3L));
         when(persistence.findPage(0, 10, CapacitySort.NAME, SortDirection.ASC))
                 .thenReturn(Mono.just(new CapacityPage(java.util.List.of(capacity), 1)));
         when(gateway.findById(any())).thenReturn(
-                Mono.error(new BusinessException(TechnicalMessage.TECHNOLOGY_NOT_FOUND)));
+                Mono.error(new BusinessException(TechnicalMessage.TECHNOLOGY_SERVICE_UNAVAILABLE)));
 
         StepVerifier.create(useCase.list(0, 10, CapacitySort.NAME, SortDirection.ASC))
-                .expectErrorSatisfies(ex -> assertEquals(TechnicalMessage.TECHNOLOGY_NOT_FOUND,
+                .expectErrorSatisfies(ex -> assertEquals(TechnicalMessage.TECHNOLOGY_SERVICE_UNAVAILABLE,
                         ((BusinessException) ex).getTechnicalMessage()))
                 .verify();
     }

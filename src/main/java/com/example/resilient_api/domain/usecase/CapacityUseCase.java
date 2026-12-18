@@ -49,7 +49,7 @@ public class CapacityUseCase implements CapacityServicePort {
         return Mono.defer(() -> capacityPersistence.findPage(page, size, sortBy, direction))
                 .flatMap(pageResult -> Flux.fromIterable(pageResult.content())
                         .flatMapSequential(capacity -> Flux.fromIterable(capacity.technologyIds())
-                                .flatMap(technologyGateway::findById)
+                                .flatMap(this::findAvailableTechnology, TECHNOLOGY_LOOKUP_CONCURRENCY)
                                 .collectList()
                                 .map(technologies -> new CapacityDetails(capacity.id(), capacity.name(),
                                         capacity.description(), technologies)))

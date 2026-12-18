@@ -17,12 +17,64 @@ import reactor.test.StepVerifier;
 
 import java.net.URI;
 import java.time.Duration;
+import java.util.UUID;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class TechnologyAdapterTest {
     private static final Duration VERIFY_TIMEOUT = Duration.ofSeconds(5);
+
+    @Test
+    void coordinatesReferencesWithStableKeysAndOnlyAccepts204() {
+        UUID id = UUID.randomUUID();
+        TechnologyAdapter adapter = adapter(request -> {
+            assertEquals(HttpMethod.PUT, request.method());
+            assertEquals(id.toString(), request.headers().getFirst("Idempotency-Key"));
+            assertEquals("ADMIN", request.headers().getFirst("X-Role"));
+            return response(204);
+        }, breaker(5), 0, Duration.ofSeconds(1));
+        StepVerifier.create(adapter.reserve(id, List.of(1L))).verifyComplete();
+        StepVerifier.create(adapter.release(id, List.of(1L))).verifyComplete();
+        TechnologyAdapter unexpectedSuccess = adapter(request -> response(200), breaker(5), 0, Duration.ofSeconds(1));
+        StepVerifier.create(unexpectedSuccess.reserve(id, List.of(1L))).expectError(BusinessException.class)
+                .verify(VERIFY_TIMEOUT);
+    }
+
+    @Test
+    void keeps202PendingAndValidatesTerminalDeletionResults() {
+        UUID id = UUID.randomUUID();
+        TechnologyAdapter pending = adapter(request -> {
+            assertEquals("/tecnologias/eliminaciones", request.url().getPath());
+            assertEquals(id.toString(), request.headers().getFirst("Idempotency-Key"));
+            return Mono.just(ClientResponse.create(HttpStatusCode.valueOf(202))
+                    .header("Content-Type", "application/json")
+                    .body("{\"operationId\":\"" + id + "\",\"pending\":true,"
+                            + "\"results\":[{\"id\":1,\"status\":\"PENDIENTE\"}]}").build());
+        }, breaker(5), 0, Duration.ofSeconds(1));
+        StepVerifier.create(pending.deleteUnreferenced(id, List.of(1L))).expectNext(false).verifyComplete();
+        TechnologyAdapter completed = adapter(request -> jsonResponse("{\"operationId\":\"" + id
+                + "\",\"pending\":false,\"results\":[{\"id\":1,\"status\":\"ELIMINADA\"}]}"),
+                breaker(5), 0, Duration.ofSeconds(1));
+        StepVerifier.create(completed.deleteUnreferenced(id, List.of(1L))).expectNext(true).verifyComplete();
+        StepVerifier.create(completed.deleteUnreferenced(id, List.of(2L))).expectError(BusinessException.class)
+                .verify(VERIFY_TIMEOUT);
+        StepVerifier.create(completed.deleteUnreferenced(UUID.randomUUID(), List.of(1L)))
+                .expectError(BusinessException.class).verify(VERIFY_TIMEOUT);
+    }
+
+    @Test
+    void doesNotRetryTechnologyDeletionConflicts() {
+        AtomicInteger calls = new AtomicInteger();
+        TechnologyAdapter adapter = adapter(request -> response(calls.incrementAndGet() == 1 ? 409 : 200),
+                breaker(5), 2, Duration.ofSeconds(1));
+        StepVerifier.create(adapter.deleteUnreferenced(UUID.randomUUID(), List.of(1L)))
+                .expectErrorSatisfies(error -> assertEquals(TechnicalMessage.TECHNOLOGY_REFERENCE_CONFLICT,
+                        ((BusinessException) error).getTechnicalMessage()))
+                .verify(VERIFY_TIMEOUT);
+        assertEquals(1, calls.get());
+    }
 
     @Test
     void retriesTransientServerFailureAndPreservesRequestContract() {
@@ -104,7 +156,7 @@ class TechnologyAdapterTest {
     void batchLookupRetriesTransientFailuresAndReturnsTechnology() {
         AtomicInteger calls = new AtomicInteger();
         TechnologyAdapter adapter = adapter(request -> calls.incrementAndGet() < 3
-                ? response(503) : jsonResponse("{\"id\":7,\"name\":\"Java\"}"),
+                ? response(503) : jsonResponse("{\"id\":7,\"nombre\":\"Java\",\"descripcion\":\"Lenguaje\"}"),
                 breaker(5), 2, Duration.ofSeconds(1));
         StepVerifier.create(adapter.findById(7L))
                 .expectNext(new Technology(7L, "Java")).expectComplete().verify(VERIFY_TIMEOUT);

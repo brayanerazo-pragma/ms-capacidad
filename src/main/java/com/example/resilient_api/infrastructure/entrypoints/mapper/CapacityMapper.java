@@ -4,10 +4,13 @@ import com.example.resilient_api.application.config.MapStructConfig;
 import com.example.resilient_api.domain.model.Capacity;
 import com.example.resilient_api.domain.model.CapacityDetailsPage;
 import com.example.resilient_api.domain.model.CapacityDetails;
+import com.example.resilient_api.domain.model.CapacityDeletionOperation;
 import com.example.resilient_api.domain.model.Technology;
 import com.example.resilient_api.infrastructure.entrypoints.dto.CapacityByIdResponse;
 import com.example.resilient_api.infrastructure.entrypoints.dto.TechnologyByIdResponse;
 import com.example.resilient_api.infrastructure.entrypoints.dto.CapacityRequest;
+import com.example.resilient_api.infrastructure.entrypoints.dto.CapacityDeletionResponse;
+import com.example.resilient_api.infrastructure.entrypoints.dto.CapacityDeletionResultResponse;
 import com.example.resilient_api.infrastructure.entrypoints.dto.CapacityResponse;
 import com.example.resilient_api.infrastructure.entrypoints.dto.CapacityListQuery;
 import com.example.resilient_api.infrastructure.entrypoints.dto.CapacityListItemResponse;
@@ -29,6 +32,13 @@ public interface CapacityMapper {
 
     @Mapping(target = "nombre", source = "name")
     TechnologyByIdResponse toByIdResponse(Technology technology);
+
+    default CapacityDeletionResponse toDeletionResponse(CapacityDeletionOperation operation) {
+        return new CapacityDeletionResponse(operation.operationId(), operation.pending(),
+                operation.results().stream()
+                        .map(result -> new CapacityDeletionResultResponse(result.id(), result.status().name()))
+                        .toList());
+    }
 
     default CapacityPageResponse toPageResponse(CapacityDetailsPage page, CapacityListQuery query) {
         java.util.List<CapacityListItemResponse> content = page.content().stream()

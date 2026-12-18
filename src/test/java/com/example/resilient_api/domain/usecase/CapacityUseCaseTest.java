@@ -4,6 +4,7 @@ import com.example.resilient_api.domain.enums.TechnicalMessage;
 import com.example.resilient_api.domain.exceptions.BusinessException;
 import com.example.resilient_api.domain.model.Capacity;
 import com.example.resilient_api.domain.model.CapacityPage;
+import com.example.resilient_api.domain.model.CapacityDeletionOperation;
 import com.example.resilient_api.domain.model.CapacitySort;
 import com.example.resilient_api.domain.model.SortDirection;
 import com.example.resilient_api.domain.model.Technology;
@@ -17,6 +18,8 @@ import reactor.core.publisher.Sinks;
 import reactor.test.StepVerifier;
 
 import java.util.stream.LongStream;
+import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
@@ -203,5 +206,26 @@ class CapacityUseCaseTest {
         StepVerifier.create(result).expectNext(java.util.List.of()).verifyComplete();
         verify(persistence).findByIds(java.util.List.of(1L, 2L));
         verifyNoInteractions(gateway);
+    }
+
+    @Test
+    void deletionNormalizesIdsAndRejectsInvalidRequests() {
+        UUID operationId = UUID.randomUUID();
+        CapacityDeletionOperation result = new CapacityDeletionOperation(operationId, false, List.of());
+        when(persistence.deleteCapacities(operationId, List.of(1L, 2L))).thenReturn(Mono.just(result));
+
+        StepVerifier.create(useCase.deleteCapacities(operationId, List.of(2L, 1L, 2L)))
+                .expectNext(result).verifyComplete();
+        verify(persistence).deleteCapacities(operationId, List.of(1L, 2L));
+
+        StepVerifier.create(useCase.deleteCapacities(UUID.randomUUID(), List.of(0L)))
+                .expectErrorSatisfies(error -> assertEquals(TechnicalMessage.INVALID_CAPACITY_IDS,
+                        ((BusinessException) error).getTechnicalMessage())).verify();
+        StepVerifier.create(useCase.deleteCapacities(UUID.randomUUID(), List.of()))
+                .expectErrorSatisfies(error -> assertEquals(TechnicalMessage.INVALID_CAPACITY_IDS,
+                        ((BusinessException) error).getTechnicalMessage())).verify();
+        StepVerifier.create(useCase.deleteCapacities(null, List.of(1L)))
+                .expectErrorSatisfies(error -> assertEquals(TechnicalMessage.INVALID_IDEMPOTENCY_KEY,
+                        ((BusinessException) error).getTechnicalMessage())).verify();
     }
 }

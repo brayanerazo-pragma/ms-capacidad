@@ -14,6 +14,8 @@ import org.springframework.web.reactive.function.server.ServerRequest;
 import org.springframework.web.reactive.function.server.ServerResponse;
 import reactor.core.publisher.Mono;
 
+import java.util.UUID;
+
 @Component
 @RequiredArgsConstructor
 public class CapacityHandler {
@@ -43,6 +45,32 @@ public class CapacityHandler {
                 .flatMap(body -> service.findByIds(body.ids()))
                 .map(capacities -> capacities.stream().map(mapper::toByIdResponse).toList())
                 .flatMap(result -> ServerResponse.ok().bodyValue(result));
+    }
+
+    public Mono<ServerResponse> delete(ServerRequest request) {
+        return Mono.fromSupplier(() -> operationId(request))
+                .flatMap(operationId -> request.bodyToMono(CapacityIdsRequest.class)
+                        .switchIfEmpty(Mono.error(new BusinessException(TechnicalMessage.INVALID_CAPACITY_IDS)))
+                        .flatMap(body -> service.deleteCapacities(operationId, body.ids()))
+                        .map(mapper::toDeletionResponse)
+                        .flatMap(response -> ServerResponse.status(
+                                response.pending() ? HttpStatus.ACCEPTED : HttpStatus.OK).bodyValue(response)));
+    }
+
+    private UUID operationId(ServerRequest request) {
+        var keys = request.headers().header("Idempotency-Key");
+        if (keys.size() != 1) {
+            throw new BusinessException(TechnicalMessage.INVALID_IDEMPOTENCY_KEY);
+        }
+        try {
+            UUID id = UUID.fromString(keys.get(0));
+            if (!id.toString().equals(keys.get(0))) {
+                throw new BusinessException(TechnicalMessage.INVALID_IDEMPOTENCY_KEY);
+            }
+            return id;
+        } catch (IllegalArgumentException exception) {
+            throw new BusinessException(TechnicalMessage.INVALID_IDEMPOTENCY_KEY);
+        }
     }
 
 }

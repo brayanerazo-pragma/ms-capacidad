@@ -16,8 +16,10 @@ public class ErrorResponseTranslator {
             TechnicalMessage message = business.getTechnicalMessage();
             HttpStatus status = switch (message) {
                 case CAPACITY_ALREADY_EXISTS -> HttpStatus.CONFLICT;
+                case IDEMPOTENCY_KEY_REUSED, TECHNOLOGY_REFERENCE_CONFLICT -> HttpStatus.CONFLICT;
                 case TECHNOLOGY_NOT_FOUND -> HttpStatus.NOT_FOUND;
                 case TECHNOLOGY_SERVICE_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+                case CAPACITY_DELETION_UNCONFIRMED -> HttpStatus.SERVICE_UNAVAILABLE;
                 default -> HttpStatus.BAD_REQUEST;
             };
             return new TranslatedError(status,

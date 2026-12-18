@@ -27,7 +27,8 @@ import static org.mockito.Mockito.*;
         "spring.r2dbc.url=r2dbc:mysql://localhost:3306/capacity_test",
         "spring.r2dbc.username=test",
         "spring.r2dbc.password=test",
-        "spring.sql.init.mode=never"
+        "spring.sql.init.mode=never",
+        "technology-service.references.scheduling-enabled=false"
 })
 @AutoConfigureWebTestClient
 class CapacityByIdsHttpTest {

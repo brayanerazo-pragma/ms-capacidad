@@ -3,6 +3,7 @@ package com.example.resilient_api.infrastructure.entrypoints.config;
 public final class CapacityListConstants {
     public static final String CAPACITY_PATH = "/capacidades";
     public static final String CAPACITY_BY_IDS_PATH = CAPACITY_PATH + "/por-ids";
+    public static final String CAPACITY_DELETION_PATH = CAPACITY_PATH + "/eliminaciones";
     public static final String PAGE_PARAM = "page";
     public static final String SIZE_PARAM = "size";
     public static final String SORT_BY_PARAM = "sortBy";

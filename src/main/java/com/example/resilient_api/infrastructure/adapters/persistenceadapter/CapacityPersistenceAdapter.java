@@ -3,6 +3,7 @@ package com.example.resilient_api.infrastructure.adapters.persistenceadapter;
 import com.example.resilient_api.domain.enums.TechnicalMessage;
 import com.example.resilient_api.domain.exceptions.BusinessException;
 import com.example.resilient_api.domain.model.Capacity;
+import com.example.resilient_api.domain.model.CapacityDeletionOperation;
 import com.example.resilient_api.domain.model.CapacityPage;
 import com.example.resilient_api.domain.model.CapacitySort;
 import com.example.resilient_api.domain.model.SortDirection;
@@ -18,19 +19,23 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
+import java.util.UUID;
 
 @Repository
 public class CapacityPersistenceAdapter implements CapacityPersistencePort {
     private final CapacityRepository capacityRepository;
     private final TransactionalOperator transactions;
     private final CapacityEntityMapper mapper;
+    private final TechnologyReferenceCoordinator references;
 
     public CapacityPersistenceAdapter(CapacityRepository capacityRepository,
                                       ReactiveTransactionManager transactionManager,
-                                      CapacityEntityMapper mapper) {
+                                      CapacityEntityMapper mapper,
+                                      TechnologyReferenceCoordinator references) {
         this.capacityRepository = capacityRepository;
         this.transactions = TransactionalOperator.create(transactionManager);
         this.mapper = mapper;
+        this.references = references;
     }
 
     @Override
@@ -41,6 +46,10 @@ public class CapacityPersistenceAdapter implements CapacityPersistencePort {
 
     @Override
     public Mono<Capacity> save(Capacity capacity) {
+        return references.save(capacity, () -> saveLocally(capacity));
+    }
+
+    private Mono<Capacity> saveLocally(Capacity capacity) {
         return capacityRepository.save(mapper.toEntity(capacity))
                 .onErrorMap(DuplicateKeyException.class,
                         error -> new BusinessException(TechnicalMessage.CAPACITY_ALREADY_EXISTS))
@@ -78,5 +87,10 @@ public class CapacityPersistenceAdapter implements CapacityPersistencePort {
                         .collectList()
                         .map(technologyIds -> new Capacity(entity.getId(), entity.getName(),
                                 entity.getDescription(), technologyIds)));
+    }
+
+    @Override
+    public Mono<CapacityDeletionOperation> deleteCapacities(UUID operationId, List<Long> ids) {
+        return references.deleteCapacities(operationId, ids);
     }
 }

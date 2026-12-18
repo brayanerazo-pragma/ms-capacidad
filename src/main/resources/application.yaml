@@ -1,3 +1,6 @@
+server:
+  port: ${SERVER_PORT:8082}
+
 spring:
   application:
     name: ms-capacidad
@@ -8,19 +11,19 @@ spring:
   sql:
     init:
       mode: never
-      schema-locations: classpath:schema.sql
+      schema-locations: classpath:schema.sql,classpath:technology-reference-jobs.sql
 
 technology-service:
-  base-url: "${TECHNOLOGY_SERVICE_BASE_URL:http://localhost:8081}"
-  timeout: "${TECHNOLOGY_SERVICE_TIMEOUT:2s}"
+  base-url: ${TECHNOLOGY_SERVICE_BASE_URL:http://localhost:8081}
+  timeout: ${TECHNOLOGY_SERVICE_TIMEOUT:2s}
   retry:
     max-retries: ${TECHNOLOGY_SERVICE_MAX_RETRIES:2}
-    backoff: "${TECHNOLOGY_SERVICE_RETRY_BACKOFF:200ms}"
+    backoff: ${TECHNOLOGY_SERVICE_RETRY_BACKOFF:200ms}
   circuit-breaker:
     sliding-window-size: ${TECHNOLOGY_SERVICE_CB_WINDOW_SIZE:10}
     minimum-calls: ${TECHNOLOGY_SERVICE_CB_MINIMUM_CALLS:5}
     failure-rate-threshold: ${TECHNOLOGY_SERVICE_CB_FAILURE_RATE:50}
-    open-duration: "${TECHNOLOGY_SERVICE_CB_OPEN_DURATION:30s}"
+    open-duration: ${TECHNOLOGY_SERVICE_CB_OPEN_DURATION:30s}
     half-open-calls: ${TECHNOLOGY_SERVICE_CB_HALF_OPEN_CALLS:2}
 
 management:
